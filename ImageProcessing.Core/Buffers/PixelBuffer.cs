@@ -3,22 +3,35 @@ using System.Runtime.CompilerServices;
 
 namespace ImageProcessing.Core.Buffers;
 
-// Високопродуктивний буфер зображення для обробки пікселів.
-// sealed означає, що від цього класу не можна успадковуватися (це невелика оптимізація для C#).
+/// <summary>
+/// Високопродуктивний буфер растрового зображення для низькорівневої обробки пікселів
+/// із прямим доступом до суцільного масиву пам'яті через <see cref="Span{T}"/>.
+/// </summary>
 public sealed class PixelBuffer
 {
-    // Одинарний, суцільний масив пам'яті, де лежать усі пікселі підряд.
     private readonly byte[] _data;
 
+    /// <summary>Ширина зображення в пікселях.</summary>
     public int Width { get; }
+
+    /// <summary>Висота зображення в пікселях.</summary>
     public int Height { get; }
-    public int BytesPerPixel { get; } // Скільки байтів займає 1 піксель (для Bgra32 = 4 байти)
-    public int Stride { get; }        // Скільки байтів займає рівно 1 горизонтальний рядок зображення
+
+    /// <summary>Кількість байтів на один піксель.</summary>
+    public int BytesPerPixel { get; }
+
+    /// <summary>Кількість байтів в одному горизонтальному рядку зображення (Stride).</summary>
+    public int Stride { get; }
+
+    /// <summary>Формат збереження пікселів у буфері.</summary>
     public PixelFormat Format { get; }
 
-    // Прямий доступ до нашого масиву (щоб інші фільтри могли швидко по ньому бігати)
+    /// <summary>Пряме посилання на внутрішній масив байтів зображення.</summary>
     public byte[] Data => _data;
 
+    /// <summary>
+    /// Ініціалізує новий екземпляр <see cref="PixelBuffer"/> заданих розмірів та формату.
+    /// </summary>
     public PixelBuffer(int width, int height, PixelFormat format = PixelFormat.Bgra32)
     {
         if (width <= 0) throw new ArgumentOutOfRangeException(nameof(width));
@@ -27,8 +40,7 @@ public sealed class PixelBuffer
         Width = width;
         Height = height;
         Format = format;
-        
-        // Визначаємо, скільки байтів потрібно на 1 піксель залежно від формату
+
         BytesPerPixel = format switch
         {
             PixelFormat.Bgra32 => 4,
@@ -37,20 +49,34 @@ public sealed class PixelBuffer
             _ => throw new ArgumentOutOfRangeException(nameof(format))
         };
 
-        // Обчислюємо розмір одного рядка (Ширина * Кількість байтів на піксель)
         Stride = Width * BytesPerPixel;
-        
-        // Виділяємо пам'ять під усю картинку (Кількість рядків * Розмір рядка)
         _data = new byte[Stride * Height];
     }
 
-    // Допоміжний метод: отримує колір конкретного пікселя за координатами X та Y.
-    // [MethodImpl(MethodImplOptions.AggressiveInlining)] просить компілятор 
-    // вставити цей код прямо в місце виклику для швидкості.
+    /// <summary>
+    /// Повертає <see cref="Span{T}"/> на весь буфер пікселів без копіювання пам'яті.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public Span<byte> AsSpan() => _data.AsSpan();
+
+    /// <summary>
+    /// Повертає <see cref="Span{T}"/> для конкретного горизонтального рядка зображення.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public Span<byte> GetRowSpan(int y) => _data.AsSpan(y * Stride, Stride);
+
+    /// <summary>
+    /// Повертає <see cref="ReadOnlySpan{T}"/> для конкретного горизонтального рядка зображення.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ReadOnlySpan<byte> GetReadOnlyRowSpan(int y) => _data.AsSpan(y * Stride, Stride);
+
+    /// <summary>
+    /// Зчитує колір пікселя за координатами <paramref name="x"/> та <paramref name="y"/>.
+    /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ColorRgba GetPixel(int x, int y)
     {
-        // Обчислюємо точну адресу (індекс) нашого пікселя у великому масиві _data
         int offset = (y * Stride) + (x * BytesPerPixel);
 
         return Format switch
@@ -59,6 +85,12 @@ public sealed class PixelBuffer
                 R: _data[offset + 2],
                 G: _data[offset + 1],
                 B: _data[offset],
+                A: _data[offset + 3]),
+
+            PixelFormat.Rgba32 => new ColorRgba(
+                R: _data[offset],
+                G: _data[offset + 1],
+                B: _data[offset + 2],
                 A: _data[offset + 3]),
 
             PixelFormat.Gray8 => new ColorRgba(
@@ -71,7 +103,54 @@ public sealed class PixelBuffer
         };
     }
 
-    // Допоміжний метод: встановлює колір пікселя
+    /// <summary>
+    /// Зчитує піксель із урахуванням заданої стратегії обробки країв <paramref name="borderMode"/>.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ColorRgba GetPixelWithBorder(int x, int y, BorderMode borderMode)
+    {
+        if ((uint)x < (uint)Width && (uint)y < (uint)Height)
+            return GetPixel(x, y);
+
+        if (borderMode == BorderMode.ZeroPadding)
+            return new ColorRgba(0, 0, 0, 255);
+
+        int mappedX = MapCoordinate(x, Width, borderMode);
+        int mappedY = MapCoordinate(y, Height, borderMode);
+        return GetPixel(mappedX, mappedY);
+    }
+
+    /// <summary>
+    /// Відображає координату за межами зображення у допустимий діапазон [0, limit - 1]
+    /// відповідно до обраного режиму країв.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static int MapCoordinate(int coord, int limit, BorderMode borderMode)
+    {
+        if ((uint)coord < (uint)limit)
+            return coord;
+
+        if (limit <= 1)
+            return 0;
+
+        if (borderMode == BorderMode.Reflect)
+        {
+            int c = coord;
+            while (c < 0 || c >= limit)
+            {
+                if (c < 0) c = -c - 1;
+                if (c >= limit) c = 2 * limit - c - 1;
+            }
+            return c;
+        }
+
+        // BorderMode.Clamp
+        return coord < 0 ? 0 : limit - 1;
+    }
+
+    /// <summary>
+    /// Встановлює колір пікселя за координатами <paramref name="x"/> та <paramref name="y"/>.
+    /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void SetPixel(int x, int y, ColorRgba color)
     {
@@ -84,18 +163,26 @@ public sealed class PixelBuffer
             _data[offset + 2] = color.R;
             _data[offset + 3] = color.A;
         }
+        else if (Format == PixelFormat.Rgba32)
+        {
+            _data[offset] = color.R;
+            _data[offset + 1] = color.G;
+            _data[offset + 2] = color.B;
+            _data[offset + 3] = color.A;
+        }
         else if (Format == PixelFormat.Gray8)
         {
-            // Якщо картинка чорно-біла, перетворюємо колір у відтінок сірого
             _data[offset] = color.ToGrayscale();
         }
     }
 
-    // Метод для створення точної копії зображення (щоб зберігати оригінал і не псувати його)
+    /// <summary>
+    /// Створює глибоку копію поточного буфера зображення за допомогою блочного копіювання пам'яті.
+    /// </summary>
     public PixelBuffer Clone()
     {
         var copy = new PixelBuffer(Width, Height, Format);
-        Buffer.BlockCopy(_data, 0, copy._data, 0, _data.Length); // Дуже швидке копіювання пам'яті
+        Buffer.BlockCopy(_data, 0, copy._data, 0, _data.Length);
         return copy;
     }
 }

@@ -1,15 +1,437 @@
 <Application xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="ImageProcessing.UI.App"
-             xmlns:local="using:ImageProcessing.UI"
-             RequestedThemeVariant="Default">
-             <!-- "Default" ThemeVariant follows system theme variant. "Dark" or "Light" are other available options. -->
+             RequestedThemeVariant="Dark">
 
-    <Application.DataTemplates>
-        <local:ViewLocator />
-    </Application.DataTemplates>
+    <!-- Повне перевизначення акцентів FluentTheme на нейтральну графітову палітру (#D4D4D4) -->
+    <Application.Resources>
+        <ResourceDictionary>
+            <Color x:Key="SystemAccentColor">#D4D4D4</Color>
+            <Color x:Key="SystemAccentColorLight1">#E0E0E0</Color>
+            <Color x:Key="SystemAccentColorLight2">#ECECEC</Color>
+            <Color x:Key="SystemAccentColorLight3">#F5F5F5</Color>
+            <Color x:Key="SystemAccentColorDark1">#B8B8B8</Color>
+            <Color x:Key="SystemAccentColorDark2">#9C9C9C</Color>
+            <Color x:Key="SystemAccentColorDark3">#808080</Color>
+
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Dark">
+                    <SolidColorBrush x:Key="SystemControlHighlightAccentBrush" Color="#D4D4D4" />
+                    <SolidColorBrush x:Key="SystemControlForegroundAccentBrush" Color="#D4D4D4" />
+
+                    <!-- Slider -->
+                    <SolidColorBrush x:Key="SliderTrackValueFill" Color="#D4D4D4" />
+                    <SolidColorBrush x:Key="SliderTrackValueFillPointerOver" Color="#E5E5E5" />
+                    <SolidColorBrush x:Key="SliderTrackValueFillPressed" Color="#FFFFFF" />
+                    <SolidColorBrush x:Key="SliderTrackFill" Color="#4A4A4A" />
+                    <SolidColorBrush x:Key="SliderTrackFillPointerOver" Color="#565656" />
+                    <SolidColorBrush x:Key="SliderThumbBackground" Color="#D4D4D4" />
+                    <SolidColorBrush x:Key="SliderThumbBackgroundPointerOver" Color="#E8E8E8" />
+                    <SolidColorBrush x:Key="SliderThumbBackgroundPressed" Color="#FFFFFF" />
+
+                    <!-- CheckBox (фон #D4D4D4, галочка #181818) -->
+                    <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillChecked" Color="#D4D4D4" />
+                    <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillCheckedPointerOver" Color="#E5E5E5" />
+                    <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillCheckedPressed" Color="#FFFFFF" />
+                    <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeChecked" Color="#D4D4D4" />
+                    <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeCheckedPointerOver" Color="#E5E5E5" />
+                    <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeCheckedPressed" Color="#FFFFFF" />
+                    <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundChecked" Color="#181818" />
+                    <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundCheckedPointerOver" Color="#181818" />
+                    <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundCheckedPressed" Color="#181818" />
+
+                    <!-- TabItem active underline -->
+                    <SolidColorBrush x:Key="TabItemHeaderSelectedPipeFill" Color="#D4D4D4" />
+
+                    <!-- ProgressBar & Focus borders -->
+                    <SolidColorBrush x:Key="ProgressBarForeground" Color="#D4D4D4" />
+                    <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="#D4D4D4" />
+                    <SolidColorBrush x:Key="ComboBoxBorderBrushFocused" Color="#D4D4D4" />
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
+        </ResourceDictionary>
+    </Application.Resources>
 
     <Application.Styles>
-        <FluentTheme />
+        <FluentTheme>
+            <FluentTheme.Palettes>
+                <ColorPaletteResources x:Key="Dark" Accent="#D4D4D4" />
+            </FluentTheme.Palettes>
+        </FluentTheme>
+
+        <!-- ==================== STRICT NEUTRAL GRAPHITE PALETTE ==================== -->
+        <Style Selector="Window">
+            <Setter Property="Background" Value="#242424" />
+            <Setter Property="Foreground" Value="#DCDCDC" />
+            <Setter Property="FontFamily" Value="Inter, Segoe UI, sans-serif" />
+            <Setter Property="FontSize" Value="12" />
+        </Style>
+
+        <!-- Приглушення неактивних контейнерів у порожньому стані (читабельний контраст >= 0.65) -->
+        <Style Selector="StackPanel.contextGroup:disabled">
+            <Setter Property="Opacity" Value="0.65" />
+        </Style>
+        <Style Selector="Grid.contextGroup:disabled">
+            <Setter Property="Opacity" Value="0.65" />
+        </Style>
+        <Style Selector="ScrollViewer.contextGroup:disabled">
+            <Setter Property="Opacity" Value="0.65" />
+        </Style>
+
+        <!-- Верхнє меню -->
+        <Style Selector="Menu.psMenu">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="#D6D6D6" />
+            <Setter Property="Height" Value="30" />
+            <Setter Property="Padding" Value="4,0" />
+        </Style>
+        <Style Selector="Menu.psMenu > MenuItem">
+            <Setter Property="Padding" Value="9,5" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Foreground" Value="#D8D8D8" />
+        </Style>
+
+        <!-- Системні кнопки вікна (Згорнути / Розгорнути / Закрити) -->
+        <Style Selector="Button.winCaption">
+            <Setter Property="Width" Value="44" />
+            <Setter Property="Height" Value="30" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="CornerRadius" Value="0" />
+            <Setter Property="Foreground" Value="#CFCFCF" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Button.winCaption:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="#3E3E3E" />
+            <Setter Property="Foreground" Value="#FFFFFF" />
+        </Style>
+
+        <Style Selector="Button.winCaptionClose">
+            <Setter Property="Width" Value="44" />
+            <Setter Property="Height" Value="30" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="CornerRadius" Value="0" />
+            <Setter Property="Foreground" Value="#CFCFCF" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Button.winCaptionClose:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="#C42B1C" />
+            <Setter Property="Foreground" Value="#FFFFFF" />
+        </Style>
+
+        <!-- Ліва вертикальна панель інструментів (Lucide 20px stroke icons + активний індикатор) -->
+        <Style Selector="Button.psTool">
+            <Setter Property="Width" Value="48" />
+            <Setter Property="Height" Value="40" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="CornerRadius" Value="0" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="Foreground" Value="#8E8E8E" />
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Grid Background="{TemplateBinding Background}">
+                        <Border x:Name="PART_ActiveBar"
+                                Width="3"
+                                Height="24"
+                                CornerRadius="0,2,2,0"
+                                HorizontalAlignment="Left"
+                                VerticalAlignment="Center"
+                                Background="Transparent" />
+                        <ContentPresenter x:Name="PART_ContentPresenter"
+                                          Content="{TemplateBinding Content}"
+                                          ContentTemplate="{TemplateBinding ContentTemplate}"
+                                          HorizontalContentAlignment="Center"
+                                          VerticalContentAlignment="Center" />
+                    </Grid>
+                </ControlTemplate>
+            </Setter>
+        </Style>
+        <Style Selector="Button.psTool:pointerover">
+            <Setter Property="Background" Value="#3E3E3E" />
+            <Setter Property="Foreground" Value="#D4D4D4" />
+        </Style>
+        <Style Selector="Button.psTool.active">
+            <Setter Property="Background" Value="#282828" />
+            <Setter Property="Foreground" Value="#F5F5F5" />
+        </Style>
+        <Style Selector="Button.psTool.active /template/ Border#PART_ActiveBar">
+            <Setter Property="Background" Value="#EAEAEA" />
+        </Style>
+
+        <!-- Єдиний стиль контурних SVG-іконок Lucide (24x24 viewBox -> 21px) -->
+        <Style Selector=":is(Shape).lucide">
+            <Setter Property="Stroke" Value="#8E8E8E" />
+            <Setter Property="StrokeThickness" Value="1.85" />
+            <Setter Property="StrokeLineCap" Value="Round" />
+            <Setter Property="StrokeJoin" Value="Round" />
+            <Setter Property="Fill" Value="Transparent" />
+        </Style>
+        <Style Selector="Button.psTool:pointerover :is(Shape).lucide">
+            <Setter Property="Stroke" Value="#D4D4D4" />
+        </Style>
+        <Style Selector="Button.psTool.active :is(Shape).lucide">
+            <Setter Property="Stroke" Value="#F5F5F5" />
+        </Style>
+
+        <!-- Уніфіковані кнопки верхнього тулбару (CornerRadius=4, Height=28, Padding=12,0) -->
+        <Style Selector="Button.psToolbarBtn">
+            <Setter Property="Background" Value="#3E3E3E" />
+            <Setter Property="BorderBrush" Value="#525252" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Foreground" Value="#E4E4E4" />
+            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="Height" Value="28" />
+            <Setter Property="Padding" Value="12,0" />
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Button.psToolbarBtn:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="#4B4B4B" />
+            <Setter Property="BorderBrush" Value="#636363" />
+        </Style>
+        <Style Selector="Button.psToolbarBtn:disabled">
+            <Setter Property="Opacity" Value="0.72" />
+        </Style>
+        <Style Selector="Button.psToolbarBtn:disabled /template/ ContentPresenter">
+            <Setter Property="Background" Value="#333333" />
+            <Setter Property="BorderBrush" Value="#444444" />
+            <Setter Property="Foreground" Value="#6E6E6E" />
+        </Style>
+
+        <!-- Компактні кнопки в інспекторі та перемикачах -->
+        <Style Selector="Button.psBtn">
+            <Setter Property="Background" Value="#404040" />
+            <Setter Property="BorderBrush" Value="#525252" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Foreground" Value="#E2E2E2" />
+            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="Height" Value="26" />
+            <Setter Property="Padding" Value="10,0" />
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Button.psBtn:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="#4E4E4E" />
+            <Setter Property="BorderBrush" Value="#646464" />
+        </Style>
+        <Style Selector="Button.psBtn.active">
+            <Setter Property="Background" Value="#222222" />
+            <Setter Property="BorderBrush" Value="#7A7A7A" />
+            <Setter Property="Foreground" Value="#FFFFFF" />
+        </Style>
+        <Style Selector="Button.psBtn.active /template/ ContentPresenter">
+            <Setter Property="Background" Value="#222222" />
+            <Setter Property="BorderBrush" Value="#7A7A7A" />
+            <Setter Property="Foreground" Value="#FFFFFF" />
+        </Style>
+        <Style Selector="Button.psBtn:disabled">
+            <Setter Property="Opacity" Value="0.72" />
+        </Style>
+        <Style Selector="Button.psBtn:disabled /template/ ContentPresenter">
+            <Setter Property="Background" Value="#333333" />
+            <Setter Property="BorderBrush" Value="#444444" />
+            <Setter Property="Foreground" Value="#6E6E6E" />
+        </Style>
+
+        <!-- Головна світла нейтральна кнопка дії (#E5E5E5 / #141414 / Hover #FFFFFF) -->
+        <Style Selector="Button.psPrimary">
+            <Setter Property="Background" Value="#E5E5E5" />
+            <Setter Property="BorderBrush" Value="#E5E5E5" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Foreground" Value="#141414" />
+            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="Height" Value="28" />
+            <Setter Property="Padding" Value="12,0" />
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Button.psPrimary:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="#FFFFFF" />
+            <Setter Property="BorderBrush" Value="#FFFFFF" />
+            <Setter Property="Foreground" Value="#141414" />
+        </Style>
+        <Style Selector="Button.psPrimary:disabled">
+            <Setter Property="Opacity" Value="0.68" />
+        </Style>
+        <Style Selector="Button.psPrimary:disabled /template/ ContentPresenter">
+            <Setter Property="Background" Value="#424242" />
+            <Setter Property="BorderBrush" Value="#4E4E4E" />
+            <Setter Property="Foreground" Value="#6E6E6E" />
+        </Style>
+
+        <Style Selector="Button.psChip">
+            <Setter Property="Background" Value="#2B2B2B" />
+            <Setter Property="BorderBrush" Value="#484848" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Foreground" Value="#D4D4D4" />
+            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="Padding" Value="7,3" />
+            <Setter Property="FontSize" Value="10.5" />
+        </Style>
+        <Style Selector="Button.psChip:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="#3C3C3C" />
+        </Style>
+        <Style Selector="Button.psChip:disabled">
+            <Setter Property="Opacity" Value="0.68" />
+        </Style>
+        <Style Selector="Button.psChip:disabled /template/ ContentPresenter">
+            <Setter Property="Foreground" Value="#6E6E6E" />
+        </Style>
+
+        <Style Selector="Button.psDanger">
+            <Setter Property="Background" Value="#3E3E3E" />
+            <Setter Property="BorderBrush" Value="#6A6A6A" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Foreground" Value="#F0F0F0" />
+            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="Height" Value="26" />
+            <Setter Property="Padding" Value="12,0" />
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+
+        <!-- Рядок історії або каналу -->
+        <Style Selector="Button.psLayerRow">
+            <Setter Property="Background" Value="#363636" />
+            <Setter Property="BorderBrush" Value="#282828" />
+            <Setter Property="BorderThickness" Value="0,0,0,1" />
+            <Setter Property="CornerRadius" Value="0" />
+            <Setter Property="Padding" Value="8,5" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        </Style>
+        <Style Selector="Button.psLayerRow:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="#434343" />
+        </Style>
+        <Style Selector="Button.psLayerRow.active">
+            <Setter Property="Background" Value="#4D4D4D" />
+        </Style>
+        <Style Selector="Button.psLayerRow.active /template/ ContentPresenter">
+            <Setter Property="Background" Value="#4D4D4D" />
+        </Style>
+
+        <!-- Контейнери та типографіка -->
+        <Style Selector="Border.psRecessed">
+            <Setter Property="Background" Value="#2A2A2A" />
+            <Setter Property="BorderBrush" Value="#404040" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="Padding" Value="7,5" />
+        </Style>
+
+        <!-- Візуально відокремлений блок одного фільтра в панелі «Параметри» -->
+        <Style Selector="Border.psGroup">
+            <Setter Property="Background" Value="#2C2C2C" />
+            <Setter Property="BorderBrush" Value="#424242" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="5" />
+            <Setter Property="Padding" Value="10,8" />
+        </Style>
+
+        <Style Selector="TextBlock.psGroupTitle">
+            <Setter Property="FontSize" Value="10" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="#A8A8A8" />
+            <Setter Property="LetterSpacing" Value="0.5" />
+            <Setter Property="Margin" Value="0,0,0,2" />
+        </Style>
+
+        <Style Selector="TextBlock.psHeader">
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="#EAEAEA" />
+        </Style>
+
+        <Style Selector="TextBlock.psMuted">
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="Foreground" Value="#A3A3A3" />
+        </Style>
+
+        <Style Selector="TextBlock.psSmall">
+            <Setter Property="FontSize" Value="10" />
+            <Setter Property="Foreground" Value="#969696" />
+        </Style>
+
+        <Style Selector="TextBlock.psMono">
+            <Setter Property="FontFamily" Value="Cascadia Mono, Consolas, Courier New, monospace" />
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="Foreground" Value="#D4D4D4" />
+        </Style>
+
+        <!-- Вкладки правих доків із коректною висотою та чистим підкресленням #D4D4D4 -->
+        <Style Selector="TabControl.psDock">
+            <Setter Property="Background" Value="#363636" />
+            <Setter Property="Padding" Value="0" />
+        </Style>
+        <Style Selector="TabControl.psDock TabItem">
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="FontWeight" Value="Normal" />
+            <Setter Property="Foreground" Value="#9E9E9E" />
+            <Setter Property="Padding" Value="11,5,11,7" />
+            <Setter Property="MinHeight" Value="30" />
+            <Setter Property="Background" Value="#2C2C2C" />
+        </Style>
+        <Style Selector="TabControl.psDock TabItem:selected">
+            <Setter Property="Foreground" Value="#F0F0F0" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Background" Value="#363636" />
+        </Style>
+        <Style Selector="TabControl.psDock TabItem:selected /template/ Border#PART_SelectedPipe">
+            <Setter Property="Background" Value="#D4D4D4" />
+            <Setter Property="Height" Value="2" />
+        </Style>
+
+        <!-- Компактні елементи вводу -->
+        <Style Selector="ComboBox">
+            <Setter Property="Background" Value="#2A2A2A" />
+            <Setter Property="BorderBrush" Value="#484848" />
+            <Setter Property="Foreground" Value="#E2E2E2" />
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="MinHeight" Value="26" />
+            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="Padding" Value="8,3" />
+        </Style>
+
+        <Style Selector="TextBox">
+            <Setter Property="Background" Value="#262626" />
+            <Setter Property="BorderBrush" Value="#484848" />
+            <Setter Property="Foreground" Value="#E6E6E6" />
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="MinHeight" Value="25" />
+            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="Padding" Value="6,3" />
+        </Style>
+
+        <!-- Компактне числове поле для точного вводу параметрів поруч зі слайдерами -->
+        <Style Selector="TextBox.psNumInput">
+            <Setter Property="Width" Value="54" />
+            <Setter Property="Height" Value="22" />
+            <Setter Property="MinHeight" Value="22" />
+            <Setter Property="Padding" Value="5,2" />
+            <Setter Property="FontFamily" Value="Cascadia Mono, Consolas, Courier New, monospace" />
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="HorizontalContentAlignment" Value="Right" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="Background" Value="#252525" />
+            <Setter Property="BorderBrush" Value="#464646" />
+            <Setter Property="CornerRadius" Value="3" />
+        </Style>
+
+        <Style Selector="Slider">
+            <Setter Property="MinHeight" Value="20" />
+            <Setter Property="Margin" Value="0,-2" />
+        </Style>
     </Application.Styles>
 </Application>

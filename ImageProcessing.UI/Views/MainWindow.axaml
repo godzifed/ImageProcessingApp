@@ -1,35 +1,1104 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:ImageProcessing.UI.ViewModels"
+        xmlns:controls="using:ImageProcessing.UI.Controls"
         x:Class="ImageProcessing.UI.Views.MainWindow"
         x:DataType="vm:MainViewModel"
-        Title="Обробка зображень" Width="900" Height="700">
+        Title="DSP Vision Studio — Аналіз та фільтрація цифрових зображень"
+        Width="1280" Height="780"
+        MinWidth="1024" MinHeight="640"
+        CanResize="True"
+        WindowDecorations="BorderOnly"
+        ExtendClientAreaToDecorationsHint="True"
+        ExtendClientAreaTitleBarHeightHint="30"
+        WindowStartupLocation="CenterScreen"
+        DragDrop.AllowDrop="True"
+        KeyDown="OnWindowKeyDown">
 
-    <!-- Grid (Сітка) ділить наше вікно на 3 рядки: верхній (кнопка), середній (фото), нижній (текст) -->
-    <Grid RowDefinitions="Auto, *, Auto" Margin="15">
-        
-       <!-- Рядок 0: Кнопки керування -->
-        <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="10" Margin="0,0,0,10">
-            <Button Content="Відкрити фото..." Click="OnOpenFileClicked" Padding="10,5" />
-            <Button Content="Чорно-біле" Click="OnGrayscaleClicked" Padding="10,5" />
-            <Button Content="Розмиття" Click="OnBlurClicked" Padding="10,5" />
-            <Button Click="OnEdgeClicked" Content="Виділення меж" Padding="10,5"/>
-        </StackPanel>
+    <Grid RowDefinitions="Auto, Auto, *">
 
-        <!-- Рядок 1: Рамка, всередині якої буде наша картинка -->
-        <Border Grid.Row="1" Background="#222222" BorderBrush="#555555" BorderThickness="1">
-            <!-- Тут магія: {Binding DisplayedImage} каже вікну автоматично брати картинку з нашого "мізка" -->
-            <Image Source="{Binding DisplayedImage}" Stretch="Uniform" />
+        <!-- ==================== ІНТЕГРОВАНИЙ РЯДОК ЗАГОЛОВКА ТА МЕНЮ ==================== -->
+        <Border Grid.Row="0" Background="#2E2E2E" BorderBrush="#1C1C1C" BorderThickness="0,0,0,1" Height="30">
+            <Grid ColumnDefinitions="Auto, *, Auto">
+
+                <Menu Grid.Column="0" Classes="psMenu">
+                    <MenuItem Header="Файл">
+                        <MenuItem Header="Відкрити зображення..." InputGesture="Ctrl+O" Click="OnOpenFileClicked" />
+                        <MenuItem Header="Згенерувати тестову сцену" Command="{Binding LoadDemoSceneCommand}" />
+                        <Separator />
+                        <MenuItem Header="Експорт (PNG / JPEG / BMP)..." InputGesture="Ctrl+S" Click="OnSaveFileClicked" IsEnabled="{Binding HasImage}" />
+                        <Separator />
+                        <MenuItem Header="Закрити документ" Command="{Binding CloseDocumentCommand}" IsEnabled="{Binding HasImage}" />
+                        <MenuItem Header="Вихід" Click="OnExitClicked" />
+                    </MenuItem>
+
+                    <MenuItem Header="Редагування">
+                        <MenuItem Header="Назад в історії" InputGesture="Ctrl+Z" Command="{Binding UndoCommand}" IsEnabled="{Binding CanUndo}" />
+                        <MenuItem Header="Вперед в історії" InputGesture="Ctrl+Y" Command="{Binding RedoCommand}" IsEnabled="{Binding CanRedo}" />
+                        <Separator />
+                        <MenuItem Header="Зафіксувати крок як базу" Command="{Binding CommitCurrentAsBaseCommand}" IsEnabled="{Binding HasImage}" />
+                        <MenuItem Header="Скинути до оригіналу" Command="{Binding ResetToOriginalCommand}" IsEnabled="{Binding HasImage}" />
+                    </MenuItem>
+
+                    <MenuItem Header="Зображення">
+                        <MenuItem Header="Відтінки сірого (ITU-R BT.601)" Command="{Binding ApplyGrayscaleCommand}" IsEnabled="{Binding HasImage}" />
+                        <MenuItem Header="Лінійна корекція контрасту" Command="{Binding ApplyLinearContrastCommand}" IsEnabled="{Binding HasImage}" />
+                        <MenuItem Header="Еквалізація гістограми (YCbCr)" Command="{Binding ApplyHistogramEqualizationCommand}" IsEnabled="{Binding HasImage}" />
+                    </MenuItem>
+
+                    <MenuItem Header="Фільтри">
+                        <MenuItem Header="Згладжування">
+                            <MenuItem Header="Усереднення (Box)" Command="{Binding ApplyBoxBlurCommand}" IsEnabled="{Binding HasImage}" />
+                            <MenuItem Header="Гаусове розмиття" Command="{Binding ApplyGaussianBlurCommand}" IsEnabled="{Binding HasImage}" />
+                            <MenuItem Header="Медіанний фільтр" Command="{Binding ApplyMedianFilterCommand}" IsEnabled="{Binding HasImage}" />
+                        </MenuItem>
+                        <MenuItem Header="Виділення меж та різкість">
+                            <MenuItem Header="Оператор Собеля (Gx, Gy)" Command="{Binding ApplySobelCommand}" IsEnabled="{Binding HasImage}" />
+                            <MenuItem Header="Оператор Прюітта (Gx, Gy)" Command="{Binding ApplyPrewittCommand}" IsEnabled="{Binding HasImage}" />
+                            <MenuItem Header="Оператор Лапласа" Command="{Binding ApplyLaplacianCommand}" IsEnabled="{Binding HasImage}" />
+                            <Separator />
+                            <MenuItem Header="Підвищення різкості (3×3)" Command="{Binding ApplySharpenCommand}" IsEnabled="{Binding HasImage}" />
+                            <MenuItem Header="Нерізке маскування (Unsharp Mask)" Command="{Binding ApplyUnsharpMaskCommand}" IsEnabled="{Binding HasImage}" />
+                        </MenuItem>
+                        <Separator />
+                        <MenuItem Header="Кастомна матриця (3×3 / 5×5)..." Command="{Binding SelectToolCommand}" CommandParameter="4" />
+                        <MenuItem Header="Частотна фільтрація (2D FFT)..." Command="{Binding SelectToolCommand}" CommandParameter="5" />
+                    </MenuItem>
+
+                    <MenuItem Header="Аналіз">
+                        <MenuItem Header="Глобальна бінаризація (Оцу)" Command="{Binding ApplyOtsuCommand}" IsEnabled="{Binding HasImage}" />
+                        <MenuItem Header="Адаптивна бінаризація" Command="{Binding ApplyAdaptiveThresholdCommand}" IsEnabled="{Binding HasImage}" />
+                        <Separator />
+                        <MenuItem Header="Детектор кутів Харріса" Command="{Binding ApplyHarrisCommand}" IsEnabled="{Binding HasImage}" />
+                    </MenuItem>
+
+                    <MenuItem Header="Вигляд">
+                        <MenuItem Header="Результат" Command="{Binding SetViewModeCommand}" CommandParameter="0" />
+                        <MenuItem Header="Поруч (Оригінал / Результат)" Command="{Binding SetViewModeCommand}" CommandParameter="1" />
+                        <MenuItem Header="Шторка (До / Після)" Command="{Binding SetViewModeCommand}" CommandParameter="2" />
+                        <Separator />
+                        <MenuItem Header="Збільшити" InputGesture="Ctrl+OemPlus" Command="{Binding ZoomInCommand}" IsEnabled="{Binding HasImage}" />
+                        <MenuItem Header="Зменшити" InputGesture="Ctrl+OemMinus" Command="{Binding ZoomOutCommand}" IsEnabled="{Binding HasImage}" />
+                        <MenuItem Header="Реальний розмір (100%)" InputGesture="Ctrl+D1" Command="{Binding ZoomActualSizeCommand}" IsEnabled="{Binding HasImage}" />
+                        <MenuItem Header="Вписати в екран" InputGesture="Ctrl+D0" Command="{Binding FitToScreenCommand}" IsEnabled="{Binding HasImage}" />
+                        <Separator />
+                        <MenuItem Header="Повноекранний режим" InputGesture="F11" Click="OnFullScreenClicked" />
+                    </MenuItem>
+                </Menu>
+
+                <Border Grid.Column="1" Background="Transparent"
+                        PointerPressed="OnTitleBarPointerPressed"
+                        DoubleTapped="OnTitleBarDoubleTapped" />
+
+                <StackPanel Grid.Column="2" Orientation="Horizontal">
+                    <Button Classes="winCaption" Click="OnMinimizeClicked" ToolTip.Tip="Згорнути">
+                        <PathIcon Width="10" Height="10" Data="M2,11H22V13H2V11Z" />
+                    </Button>
+                    <Button Classes="winCaption" Click="OnMaximizeRestoreClicked" ToolTip.Tip="Розгорнути / Відновити">
+                        <PathIcon x:Name="MaximizeRestoreIcon" Width="10" Height="10" Data="M4,4H20V20H4V4M6,6V18H18V6H6Z" />
+                    </Button>
+                    <Button Classes="winCaptionClose" Click="OnExitClicked" ToolTip.Tip="Закрити">
+                        <PathIcon Width="10" Height="10" Data="M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z" />
+                    </Button>
+                </StackPanel>
+            </Grid>
         </Border>
 
-  <!-- Рядок 2: Статус, статистика та графік -->
-        <StackPanel Grid.Row="2" Margin="0,10,0,0">
-            <TextBlock Text="{Binding StatusMessage}" Foreground="Gray" />
-            <TextBlock Text="{Binding ImageStats}" Foreground="LightBlue" FontWeight="Bold" Margin="0,5,0,0"/>
-            
-            <!-- Ось наше нове зображення гістограми -->
-            <Image Source="{Binding HistogramImage}" Height="100" HorizontalAlignment="Left" Margin="0,10,0,0"/>
-        </StackPanel>
+        <!-- ==================== ВЕРХНЯ КОНТЕКСТНА ПАНЕЛЬ (АКТИВНИЙ ІНСТРУМЕНТ + ДІЇ НАД СТАНОМ) ==================== -->
+        <Border Grid.Row="1" Background="#363636" BorderBrush="#1C1C1C" BorderThickness="0,0,0,1" Height="38" Padding="12,0">
+            <Grid ColumnDefinitions="Auto, *, Auto">
+
+                <TextBlock Grid.Column="0" Text="{Binding ActiveToolName}"
+                           FontSize="12" FontWeight="SemiBold" Foreground="#EAEAEA"
+                           VerticalAlignment="Center" />
+
+                <!-- Єдина група дій над станом зображення в чіткому порядку -->
+                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal" Spacing="3">
+                        <Button Classes="psToolbarBtn" Width="32" Padding="0"
+                                Command="{Binding UndoCommand}" IsEnabled="{Binding CanUndo}"
+                                ToolTip.Tip="Назад в історії (Ctrl+Z)">
+                            <PathIcon Width="14" Height="14" Data="M12.5,8C9.85,8 7.45,9 5.6,10.6L2,7V16H11L7.38,12.38C8.77,11.22 10.54,10.5 12.5,10.5C16.04,10.5 19.05,12.81 20.1,16L22.47,15.22C21.08,11.03 17.15,8 12.5,8Z" />
+                        </Button>
+                        <Button Classes="psToolbarBtn" Width="32" Padding="0"
+                                Command="{Binding RedoCommand}" IsEnabled="{Binding CanRedo}"
+                                ToolTip.Tip="Вперед в історії (Ctrl+Y)">
+                            <PathIcon Width="14" Height="14" Data="M18.4,10.6C16.55,9 14.15,8 11.5,8C6.85,8 2.92,11.03 1.54,15.22L3.9,16C4.95,12.81 7.95,10.5 11.5,10.5C13.45,10.5 15.23,11.22 16.62,12.38L13,16H22V7L18.4,10.6Z" />
+                        </Button>
+                    </StackPanel>
+                    <Button Classes="psToolbarBtn" Content="Зафіксувати крок" Command="{Binding CommitCurrentAsBaseCommand}"
+                            IsEnabled="{Binding HasImage}"
+                            ToolTip.Tip="Зберегти поточний результат як базу для накладання наступного фільтра" />
+                    <Button Classes="psToolbarBtn" Content="Скинути" Command="{Binding ResetToOriginalCommand}"
+                            IsEnabled="{Binding HasImage}"
+                            ToolTip.Tip="Повернути початкове зображення" />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- ==================== ОСНОВНИЙ РОБОЧИЙ ПРОСТІР ==================== -->
+        <Grid Grid.Row="2" ColumnDefinitions="48, *, 316">
+
+            <!-- ==================== ЛІВА ВЕРТИКАЛЬНА ПАНЕЛЬ ІНСТРУМЕНТІВ (LUCIDE SVG 20px) ==================== -->
+            <Border Grid.Column="0" Background="#343434" BorderBrush="#1C1C1C" BorderThickness="0,0,1,0">
+                <StackPanel Spacing="2" Margin="0,8,0,0">
+
+                    <!-- Група 1: Точкова корекція та контраст -->
+                    <!-- Lucide: contrast -->
+                    <Button Classes="psTool" Classes.active="{Binding IsToolContrast}"
+                            Command="{Binding SelectToolCommand}" CommandParameter="1"
+                            ToolTip.Tip="Контраст, яскравість та еквалізація">
+                        <Viewbox Width="21" Height="21">
+                            <Canvas Width="24" Height="24">
+                                <Ellipse Canvas.Left="2" Canvas.Top="2" Width="20" Height="20" Classes="lucide" />
+                                <Path Classes="lucide" Data="M12,18 A6,6 0 0,0 12,6 Z" />
+                            </Canvas>
+                        </Viewbox>
+                    </Button>
+
+                    <Border Height="1" Width="26" Background="#242424" Margin="0,6" HorizontalAlignment="Center" />
+
+                    <!-- Група 2: Просторова фільтрація -->
+                    <!-- Lucide: blend -->
+                    <Button Classes="psTool" Classes.active="{Binding IsToolBlur}"
+                            Command="{Binding SelectToolCommand}" CommandParameter="2"
+                            ToolTip.Tip="Згладжування (Усереднення, Гаусс, Медіана)">
+                        <Viewbox Width="21" Height="21">
+                            <Canvas Width="24" Height="24">
+                                <Ellipse Canvas.Left="2" Canvas.Top="2" Width="14" Height="14" Classes="lucide" />
+                                <Ellipse Canvas.Left="8" Canvas.Top="8" Width="14" Height="14" Classes="lucide" />
+                            </Canvas>
+                        </Viewbox>
+                    </Button>
+
+                    <!-- Lucide: scan-line -->
+                    <Button Classes="psTool" Classes.active="{Binding IsToolEdges}"
+                            Command="{Binding SelectToolCommand}" CommandParameter="3"
+                            ToolTip.Tip="Межі та різкість (Собель, Прюітт, Лаплас, Unsharp)">
+                        <Viewbox Width="21" Height="21">
+                            <Canvas Width="24" Height="24">
+                                <Path Classes="lucide" Data="M3,7 V5 A2,2 0 0,1 5,3 H7 M17,3 H19 A2,2 0 0,1 21,5 V7 M21,17 V19 A2,2 0 0,1 19,21 H17 M7,21 H5 A2,2 0 0,1 3,19 V17 M7,12 H17" />
+                            </Canvas>
+                        </Viewbox>
+                    </Button>
+
+                    <!-- Lucide: grid-3x3 -->
+                    <Button Classes="psTool" Classes.active="{Binding IsToolCustomKernel}"
+                            Command="{Binding SelectToolCommand}" CommandParameter="4"
+                            ToolTip.Tip="Кастомна матриця згортки (3×3 / 5×5)">
+                        <Viewbox Width="21" Height="21">
+                            <Canvas Width="24" Height="24">
+                                <Rectangle Canvas.Left="3" Canvas.Top="3" Width="18" Height="18" RadiusX="2" RadiusY="2" Classes="lucide" />
+                                <Path Classes="lucide" Data="M3,9 H21 M3,15 H21 M9,3 V21 M15,3 V21" />
+                            </Canvas>
+                        </Viewbox>
+                    </Button>
+
+                    <Border Height="1" Width="26" Background="#242424" Margin="0,6" HorizontalAlignment="Center" />
+
+                    <!-- Група 3: Частотна область -->
+                    <!-- Lucide: audio-waveform -->
+                    <Button Classes="psTool" Classes.active="{Binding IsToolFft}"
+                            Command="{Binding SelectToolCommand}" CommandParameter="5"
+                            ToolTip.Tip="Частотна фільтрація (2D FFT)">
+                        <Viewbox Width="21" Height="21">
+                            <Canvas Width="24" Height="24">
+                                <Path Classes="lucide" Data="M2,13 A2,2 0 0,0 4,11 V7 A2,2 0 0,1 8,7 V20 A2,2 0 0,0 12,20 V4 A2,2 0 0,1 16,4 V17 A2,2 0 0,0 20,17 V13 A2,2 0 0,1 22,11" />
+                            </Canvas>
+                        </Viewbox>
+                    </Button>
+
+                    <Border Height="1" Width="26" Background="#242424" Margin="0,6" HorizontalAlignment="Center" />
+
+                    <!-- Група 4: Сегментація та виділення ознак -->
+                    <!-- Lucide: scan -->
+                    <Button Classes="psTool" Classes.active="{Binding IsToolSegmentation}"
+                            Command="{Binding SelectToolCommand}" CommandParameter="6"
+                            ToolTip.Tip="Сегментація та бінаризація (Оцу, адаптивна)">
+                        <Viewbox Width="21" Height="21">
+                            <Canvas Width="24" Height="24">
+                                <Path Classes="lucide" Data="M3,7 V5 A2,2 0 0,1 5,3 H7 M17,3 H19 A2,2 0 0,1 21,5 V7 M21,17 V19 A2,2 0 0,1 19,21 H17 M7,21 H5 A2,2 0 0,1 3,19 V17" />
+                            </Canvas>
+                        </Viewbox>
+                    </Button>
+
+                    <!-- Lucide: crosshair -->
+                    <Button Classes="psTool" Classes.active="{Binding IsToolHarris}"
+                            Command="{Binding SelectToolCommand}" CommandParameter="7"
+                            ToolTip.Tip="Детектор кутів Харріса">
+                        <Viewbox Width="21" Height="21">
+                            <Canvas Width="24" Height="24">
+                                <Ellipse Canvas.Left="2" Canvas.Top="2" Width="20" Height="20" Classes="lucide" />
+                                <Path Classes="lucide" Data="M22,12 H18 M6,12 H2 M12,6 V2 M12,22 V18" />
+                            </Canvas>
+                        </Viewbox>
+                    </Button>
+
+                </StackPanel>
+            </Border>
+
+            <!-- ==================== ЦЕНТРАЛЬНА ОБЛАСТЬ ДОКУМЕНТА ==================== -->
+            <Grid Grid.Column="1" RowDefinitions="Auto, *, Auto" Background="#222222">
+
+                <!-- Вкладка відкритого документа -->
+                <Border Grid.Row="0" Background="#2A2A2A" BorderBrush="#1C1C1C" BorderThickness="0,0,0,1" Height="27"
+                        IsVisible="{Binding HasImage}">
+                    <StackPanel Orientation="Horizontal">
+                        <Border Background="#383838" BorderBrush="#1C1C1C" BorderThickness="0,0,1,0" Padding="10,0">
+                            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                <TextBlock Text="{Binding DocumentTabHeader}" FontSize="11.5" Foreground="#E8E8E8" VerticalAlignment="Center" />
+                                <Button Content="×" Background="Transparent" BorderThickness="0" Padding="3,0" FontSize="13"
+                                        Foreground="#A8A8A8" Command="{Binding CloseDocumentCommand}" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </Border>
+
+                <!-- Полотно зображення -->
+                <Border Grid.Row="1" Background="#222222" ClipToBounds="True"
+                        SizeChanged="OnCanvasViewportSizeChanged"
+                        PointerWheelChanged="OnCanvasPointerWheelChanged">
+                    <Grid>
+
+                        <!-- Стартова картка -->
+                        <Border IsVisible="{Binding IsEmptyState}"
+                                Background="#2E2E2E" BorderBrush="#3E3E3E" BorderThickness="1" CornerRadius="6"
+                                MaxWidth="440" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="28">
+                            <StackPanel Spacing="12" HorizontalAlignment="Center">
+                                <TextBlock Text="DSP Vision Studio" FontSize="20" FontWeight="SemiBold" Foreground="#F0F0F0" HorizontalAlignment="Center" />
+                                <TextBlock Text="Кросплатформений інструмент для статистичного аналізу, просторової фільтрації, 2D FFT, бінаризації Оцу та детекції кутів Харріса."
+                                           Classes="psMuted" TextAlignment="Center" TextWrapping="Wrap" />
+                                <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center" Margin="0,8,0,0">
+                                    <Button Classes="psPrimary" Content="Відкрити зображення..." Click="OnOpenFileClicked" Height="32" Padding="16,0" />
+                                    <Button Classes="psToolbarBtn" Content="Згенерувати тестову сцену" Command="{Binding LoadDemoSceneCommand}" Height="32" Padding="16,0" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Вміст документа -->
+                        <Grid IsVisible="{Binding HasImage}">
+
+                            <!-- 1А. Результат (Вписати) -->
+                            <Border IsVisible="{Binding IsSingleFitView}" Padding="18">
+                                <Border HorizontalAlignment="Center" VerticalAlignment="Center"
+                                        BorderBrush="#141414" BorderThickness="1">
+                                    <Image Source="{Binding DisplayedImage}"
+                                           Stretch="Uniform"
+                                           PointerMoved="OnProcessedImagePointerMoved"
+                                           PointerExited="OnImagePointerExited" />
+                                </Border>
+                            </Border>
+
+                            <!-- 1Б. Результат (Ручний масштаб 1:1 / Zoom + Pan мишею) -->
+                            <ScrollViewer IsVisible="{Binding IsManualZoomView}"
+                                          HorizontalScrollBarVisibility="Auto"
+                                          VerticalScrollBarVisibility="Auto"
+                                          PointerPressed="OnPanPointerPressed"
+                                          PointerMoved="OnPanPointerMoved"
+                                          PointerReleased="OnPanPointerReleased">
+                                <Border Padding="24" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                    <Border BorderBrush="#141414" BorderThickness="1">
+                                        <Image Source="{Binding DisplayedImage}"
+                                               Width="{Binding ScaledImageWidth}"
+                                               Height="{Binding ScaledImageHeight}"
+                                               Stretch="Fill"
+                                               PointerMoved="OnProcessedImagePointerMoved"
+                                               PointerExited="OnImagePointerExited" />
+                                    </Border>
+                                </Border>
+                            </ScrollViewer>
+
+                            <!-- 2А. Поруч (Вписати) -->
+                            <Grid IsVisible="{Binding IsSideBySideFitView}" ColumnDefinitions="*, 10, *" Margin="14">
+                                <Border Grid.Column="0" Background="#1B1B1B" BorderBrush="#363636" BorderThickness="1" Padding="8">
+                                    <Grid RowDefinitions="Auto, *">
+                                        <TextBlock Text="ОРИГІНАЛ" Classes="psSmall" HorizontalAlignment="Center" Margin="0,0,0,6" />
+                                        <Image Grid.Row="1"
+                                               Source="{Binding OriginalImage}"
+                                               Stretch="Uniform"
+                                               PointerMoved="OnOriginalImagePointerMoved"
+                                               PointerExited="OnImagePointerExited" />
+                                    </Grid>
+                                </Border>
+                                <Border Grid.Column="2" Background="#1B1B1B" BorderBrush="#363636" BorderThickness="1" Padding="8">
+                                    <Grid RowDefinitions="Auto, *">
+                                        <TextBlock Text="ОБРОБЛЕНЕ" Classes="psSmall" HorizontalAlignment="Center" Margin="0,0,0,6" />
+                                        <Image Grid.Row="1"
+                                               Source="{Binding DisplayedImage}"
+                                               Stretch="Uniform"
+                                               PointerMoved="OnProcessedImagePointerMoved"
+                                               PointerExited="OnImagePointerExited" />
+                                    </Grid>
+                                </Border>
+                            </Grid>
+
+                            <!-- 2Б. Поруч (Ручний масштаб із синхронним скролом та панорамуванням) -->
+                            <Grid IsVisible="{Binding IsSideBySideManualView}" ColumnDefinitions="*, 10, *" Margin="14">
+                                <Border Grid.Column="0" Background="#1B1B1B" BorderBrush="#363636" BorderThickness="1" Padding="8">
+                                    <Grid RowDefinitions="Auto, *">
+                                        <TextBlock Text="ОРИГІНАЛ" Classes="psSmall" HorizontalAlignment="Center" Margin="0,0,0,6" />
+                                        <ScrollViewer x:Name="SideOrigScroll" Grid.Row="1"
+                                                      HorizontalScrollBarVisibility="Auto"
+                                                      VerticalScrollBarVisibility="Auto"
+                                                      ScrollChanged="OnSideScrollChanged"
+                                                      PointerPressed="OnPanPointerPressed"
+                                                      PointerMoved="OnPanPointerMoved"
+                                                      PointerReleased="OnPanPointerReleased">
+                                            <Image Source="{Binding OriginalImage}"
+                                                   Width="{Binding ScaledImageWidth}"
+                                                   Height="{Binding ScaledImageHeight}"
+                                                   Stretch="Fill"
+                                                   PointerMoved="OnOriginalImagePointerMoved"
+                                                   PointerExited="OnImagePointerExited" />
+                                        </ScrollViewer>
+                                    </Grid>
+                                </Border>
+                                <Border Grid.Column="2" Background="#1B1B1B" BorderBrush="#363636" BorderThickness="1" Padding="8">
+                                    <Grid RowDefinitions="Auto, *">
+                                        <TextBlock Text="ОБРОБЛЕНЕ" Classes="psSmall" HorizontalAlignment="Center" Margin="0,0,0,6" />
+                                        <ScrollViewer x:Name="SideProcScroll" Grid.Row="1"
+                                                      HorizontalScrollBarVisibility="Auto"
+                                                      VerticalScrollBarVisibility="Auto"
+                                                      ScrollChanged="OnSideScrollChanged"
+                                                      PointerPressed="OnPanPointerPressed"
+                                                      PointerMoved="OnPanPointerMoved"
+                                                      PointerReleased="OnPanPointerReleased">
+                                            <Image Source="{Binding DisplayedImage}"
+                                                   Width="{Binding ScaledImageWidth}"
+                                                   Height="{Binding ScaledImageHeight}"
+                                                   Stretch="Fill"
+                                                   PointerMoved="OnProcessedImagePointerMoved"
+                                                   PointerExited="OnImagePointerExited" />
+                                        </ScrollViewer>
+                                    </Grid>
+                                </Border>
+                            </Grid>
+
+                            <!-- 3А. Шторка (Вписати) -->
+                            <Border IsVisible="{Binding IsSplitFitView}" Padding="14">
+                                <controls:SplitImageView x:Name="SplitViewControl"
+                                                         OriginalSource="{Binding OriginalImage}"
+                                                         ProcessedSource="{Binding DisplayedImage}"
+                                                         SplitRatio="{Binding SplitRatio}" />
+                            </Border>
+
+                            <!-- 3Б. Шторка (Ручний масштаб із панорамуванням середньою кнопкою миші) -->
+                            <ScrollViewer x:Name="SplitManualScroll"
+                                          IsVisible="{Binding IsSplitManualView}"
+                                          HorizontalScrollBarVisibility="Auto"
+                                          VerticalScrollBarVisibility="Auto"
+                                          PointerPressed="OnPanPointerPressed"
+                                          PointerMoved="OnPanPointerMoved"
+                                          PointerReleased="OnPanPointerReleased">
+                                <Border Padding="20" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                    <controls:SplitImageView x:Name="SplitViewManualControl"
+                                                             Width="{Binding ScaledImageWidth}"
+                                                             Height="{Binding ScaledImageHeight}"
+                                                             OriginalSource="{Binding OriginalImage}"
+                                                             ProcessedSource="{Binding DisplayedImage}"
+                                                             SplitRatio="{Binding SplitRatio}" />
+                                </Border>
+                            </ScrollViewer>
+
+                        </Grid>
+
+                        <!-- Оверлей асинхронної обробки -->
+                        <Border IsVisible="{Binding IsProcessing}" Background="#A8181818">
+                            <Border Background="#2E2E2E" BorderBrush="#4A4A4A" BorderThickness="1" CornerRadius="4"
+                                    Width="320" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="18">
+                                <StackPanel Spacing="10">
+                                    <TextBlock Text="{Binding ActiveOperationTitle}" FontSize="12.5" FontWeight="SemiBold"
+                                               Foreground="#F0F0F0" HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center" />
+                                    <ProgressBar Minimum="0" Maximum="100" Value="{Binding ProgressValue}" Height="5" Foreground="#D4D4D4" />
+                                    <Grid ColumnDefinitions="*, Auto">
+                                        <TextBlock Text="{Binding ProgressValue, StringFormat='Прогрес: {0}%'}" Classes="psMono" VerticalAlignment="Center" />
+                                        <Button Grid.Column="1" Classes="psDanger" Content="Скасувати" Command="{Binding CancelProcessingCommand}" />
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+                        </Border>
+
+                        <!-- Компактний тост-індикатор статусу та помилок -->
+                        <Border IsVisible="{Binding IsToastVisible}"
+                                Background="#2E2E2E"
+                                BorderBrush="#5A5A5A"
+                                BorderThickness="1"
+                                CornerRadius="4"
+                                Padding="12,7"
+                                Margin="0,0,0,14"
+                                MaxWidth="540"
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Bottom">
+                            <Grid ColumnDefinitions="Auto, *, Auto" ColumnSpacing="10">
+                                <Border Width="6" Height="6" CornerRadius="3" VerticalAlignment="Center"
+                                        Background="#D4D4D4" IsVisible="{Binding !IsToastError}" />
+                                <Border Width="6" Height="6" CornerRadius="3" VerticalAlignment="Center"
+                                        Background="#E06C6C" IsVisible="{Binding IsToastError}" />
+                                <TextBlock Grid.Column="1" Text="{Binding ToastMessage}" FontSize="11.5"
+                                           Foreground="#EAEAEA" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                <Button Grid.Column="2" Content="×" Background="Transparent" BorderThickness="0"
+                                        Padding="4,0" FontSize="13" Foreground="#A0A0A0"
+                                        Command="{Binding DismissToastCommand}" VerticalAlignment="Center" />
+                            </Grid>
+                        </Border>
+
+                    </Grid>
+                </Border>
+
+                <!-- ==================== НИЖНЯ ПАНЕЛЬ НАВІГАЦІЇ ПОЛОТНА ТА ІНСПЕКТОРА ПІКСЕЛЯ ==================== -->
+                <Border Grid.Row="2" Background="#2E2E2E" BorderBrush="#1C1C1C" BorderThickness="0,1,0,0" Height="34" Padding="10,0">
+                    <Grid ColumnDefinitions="*, Auto, Auto" ColumnSpacing="10">
+
+                        <!-- Ліва зона: Grid із правильним TextTrimming для назви файлу, щоб інспектор і час не обрізались -->
+                        <Grid Grid.Column="0" ColumnDefinitions="*, Auto, Auto, Auto" ColumnSpacing="8" VerticalAlignment="Center">
+                            <TextBlock Grid.Column="0"
+                                       Text="{Binding DocumentInfoText}"
+                                       Classes="psMono" FontSize="10.5" Foreground="#B5B5B5"
+                                       VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8"
+                                        IsVisible="{Binding HasHoveredPixel}" VerticalAlignment="Center">
+                                <Border Width="1" Height="13" Background="#464646" VerticalAlignment="Center" />
+                                <TextBlock Text="{Binding PixelInspectorText}"
+                                           Classes="psMono" FontSize="10.5" Foreground="#E2E2E2"
+                                           VerticalAlignment="Center" />
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8"
+                                        IsVisible="{Binding HasProcessingTime}" VerticalAlignment="Center">
+                                <Border Width="1" Height="13" Background="#464646" VerticalAlignment="Center" />
+                                <TextBlock Text="{Binding ProcessingTimeText}"
+                                           Classes="psMono" FontSize="10.5" Foreground="#9E9E9E"
+                                           VerticalAlignment="Center" />
+                            </StackPanel>
+
+                            <ProgressBar Grid.Column="3" Minimum="0" Maximum="100" Value="{Binding ProgressValue}"
+                                         Width="64" Height="4" Foreground="#D4D4D4"
+                                         IsVisible="{Binding IsProcessing}" VerticalAlignment="Center" />
+                        </Grid>
+
+                        <!-- Центр: режими перегляду + компактний % шторки -->
+                        <StackPanel Grid.Column="1" Classes="contextGroup" IsEnabled="{Binding HasImage}"
+                                    Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
+                            <Button Classes="psBtn" Classes.active="{Binding IsSingleView}" Content="Результат"
+                                    Command="{Binding SetViewModeCommand}" CommandParameter="0" Height="24" Padding="9,0" FontSize="11" />
+                            <Button Classes="psBtn" Classes.active="{Binding IsSideBySideView}" Content="Поруч"
+                                    Command="{Binding SetViewModeCommand}" CommandParameter="1" Height="24" Padding="9,0" FontSize="11" />
+                            <Button Classes="psBtn" Classes.active="{Binding IsSplitView}" Content="Шторка"
+                                    Command="{Binding SetViewModeCommand}" CommandParameter="2" Height="24" Padding="9,0" FontSize="11" />
+                            <TextBlock Text="{Binding SplitRatio, StringFormat='{}{0:P0}'}"
+                                       Classes="psMono" FontSize="10.5" Foreground="#BDBDBD"
+                                       IsVisible="{Binding ShowSplitBadge}"
+                                       Margin="4,0,0,0" VerticalAlignment="Center" />
+                        </StackPanel>
+
+                        <!-- Права зона: блок масштабування (перенесений із верхньої панелі) -->
+                        <StackPanel Grid.Column="2" Classes="contextGroup" IsEnabled="{Binding HasImage}"
+                                    Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                            <Border Width="1" Height="16" Background="#464646" Margin="2,0,6,0" />
+                            <Button Classes="psBtn" Content="−" Command="{Binding ZoomOutCommand}" Width="24" Height="24" Padding="0" FontSize="11" />
+                            <Button Classes="psBtn" Content="{Binding ZoomReadoutText}"
+                                    Command="{Binding ZoomActualSizeCommand}"
+                                    ToolTip.Tip="Натисніть для реального масштабу 100% (1:1)"
+                                    MinWidth="46" Height="24" Padding="6,0"
+                                    FontFamily="Cascadia Mono, Consolas, Courier New, monospace" FontSize="10.5" />
+                            <Button Classes="psBtn" Content="+" Command="{Binding ZoomInCommand}" Width="24" Height="24" Padding="0" FontSize="11" />
+                            <Button Classes="psBtn" Content="Вписати" Command="{Binding FitToScreenCommand}" Height="24" Padding="9,0" FontSize="11" />
+                        </StackPanel>
+                    </Grid>
+                </Border>
+            </Grid>
+
+            <!-- ==================== ПРАВА ПАНЕЛЬ ІНСПЕКТОРА (3 СЕКЦІЇ З ФІКСОВАНИМ МІНІМУМОМ ЗАГОЛОВКІВ) ==================== -->
+            <Grid Grid.Column="2" Background="#282828">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="214" MinHeight="34" />
+                    <RowDefinition Height="4" />
+                    <RowDefinition Height="*" MinHeight="34" />
+                    <RowDefinition Height="4" />
+                    <RowDefinition Height="210" MinHeight="34" />
+                </Grid.RowDefinitions>
+
+                <!-- ===== ВЕРХНЯ СЕКЦІЯ: ГІСТОГРАМА | 2D СПЕКТР (ЛИШЕ В РЕЖИМІ 2D FFT) ===== -->
+                <Border Grid.Row="0" Background="#363636" BorderBrush="#1C1C1C" BorderThickness="1,0,0,0" ClipToBounds="True">
+                    <TabControl Classes="psDock" SelectedIndex="{Binding TopRightTabIndex}">
+
+                        <TabItem Header="Гістограма">
+                            <Grid RowDefinitions="Auto, *, Auto" Margin="10,8,10,8">
+                                <!-- Вирівняний рядок Канал: (ColumnDefinitions="Auto, *" ColumnSpacing="8") -->
+                                <Grid ColumnDefinitions="Auto, *" ColumnSpacing="8" Margin="0,0,0,6"
+                                      Classes="contextGroup" IsEnabled="{Binding HasImage}">
+                                    <TextBlock Text="Канал:" Classes="psMuted" VerticalAlignment="Center" />
+                                    <ComboBox Grid.Column="1" SelectedIndex="{Binding SelectedHistogramModeIndex}" HorizontalAlignment="Stretch">
+                                        <ComboBoxItem Content="RGB накладення" />
+                                        <ComboBoxItem Content="Яскравість (Y)" />
+                                        <ComboBoxItem Content="Червоний (R)" />
+                                        <ComboBoxItem Content="Зелений (G)" />
+                                        <ComboBoxItem Content="Синій (B)" />
+                                    </ComboBox>
+                                </Grid>
+
+                                <Border Grid.Row="1" Background="#1D1D1D" BorderBrush="#262626" BorderThickness="1" Padding="2">
+                                    <Grid SizeChanged="OnHistogramAreaSizeChanged">
+                                        <TextBlock Text="Немає даних для гістограми"
+                                                   Foreground="#666666" FontSize="11"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                   IsVisible="{Binding IsEmptyState}" />
+                                        <Image Source="{Binding HistogramImage}"
+                                               Stretch="Fill"
+                                               RenderOptions.BitmapInterpolationMode="None"
+                                               IsVisible="{Binding HasImage}" />
+                                    </Grid>
+                                </Border>
+
+                                <Border Grid.Row="2" Background="#2A2A2A" BorderBrush="#3C3C3C" BorderThickness="1" CornerRadius="3"
+                                        Padding="8,4" Margin="0,6,0,0">
+                                    <Grid ColumnDefinitions="*, *, *">
+                                        <TextBlock Text="{Binding MeanText, StringFormat='μ: {0}'}" Classes="psMono" FontSize="10.5" HorizontalAlignment="Left" />
+                                        <TextBlock Grid.Column="1" Text="{Binding StdDevText, StringFormat='σ: {0}'}" Classes="psMono" FontSize="10.5" HorizontalAlignment="Center" />
+                                        <TextBlock Grid.Column="2" Text="{Binding EntropyText, StringFormat='H: {0}'}" Classes="psMono" FontSize="10.5" HorizontalAlignment="Right" />
+                                    </Grid>
+                                </Border>
+                            </Grid>
+                        </TabItem>
+
+                        <TabItem Header="2D Спектр" IsVisible="{Binding IsToolFft}">
+                            <Grid RowDefinitions="Auto, *" Margin="10,8">
+                                <TextBlock Text="{Binding FftInfoText}" Classes="psSmall" TextTrimming="CharacterEllipsis" Margin="0,0,0,6"
+                                           IsVisible="{Binding HasSpectrum}" />
+                                <TextBlock Grid.Row="1" Text="Спектр ще не побудовано"
+                                           Foreground="#666666" FontSize="11"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center"
+                                           IsVisible="{Binding !HasSpectrum}" />
+                                <Grid Grid.Row="1" ColumnDefinitions="*, 6, *" IsVisible="{Binding HasSpectrum}">
+                                    <Grid RowDefinitions="Auto, *" RowSpacing="3">
+                                        <TextBlock Text="Оригінал |F|" Classes="psSmall" HorizontalAlignment="Center" />
+                                        <Button Grid.Row="1" Padding="2" Background="#1A1A1A" BorderBrush="#484848" BorderThickness="1"
+                                                HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                                                HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                                                Command="{Binding InspectOriginalSpectrumCommand}"
+                                                ToolTip.Tip="Натисніть, щоб відкрити спектр на полотні">
+                                            <Image Source="{Binding OriginalSpectrumImage}" Stretch="Uniform" />
+                                        </Button>
+                                    </Grid>
+                                    <Grid Grid.Column="2" RowDefinitions="Auto, *" RowSpacing="3">
+                                        <TextBlock Text="Після H(u,v)" Classes="psSmall" HorizontalAlignment="Center" />
+                                        <Button Grid.Row="1" Padding="2" Background="#1A1A1A" BorderBrush="#484848" BorderThickness="1"
+                                                HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                                                HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                                                Command="{Binding InspectFilteredSpectrumCommand}"
+                                                ToolTip.Tip="Натисніть, щоб відкрити відфільтрований спектр">
+                                            <Image Source="{Binding FilteredSpectrumImage}" Stretch="Uniform" />
+                                        </Button>
+                                    </Grid>
+                                </Grid>
+                            </Grid>
+                        </TabItem>
+
+                    </TabControl>
+                </Border>
+
+                <GridSplitter Grid.Row="1" Background="#1C1C1C" ResizeDirection="Rows" />
+
+                <!-- ===== СЕРЕДНЯ СЕКЦІЯ: ПАРАМЕТРИ | ВЛАСТИВОСТІ ===== -->
+                <Border Grid.Row="2" Background="#363636" BorderBrush="#1C1C1C" BorderThickness="1,0,0,0" ClipToBounds="True">
+                    <TabControl Classes="psDock" SelectedIndex="{Binding MidRightTabIndex}">
+
+                        <TabItem Header="Параметри">
+                            <ScrollViewer Classes="contextGroup" IsEnabled="{Binding HasImage}"
+                                          VerticalScrollBarVisibility="Auto" Padding="10,10,10,14">
+                                <StackPanel Spacing="8">
+
+                                    <!-- 1. Контраст -->
+                                    <StackPanel IsVisible="{Binding IsToolContrast}" Spacing="8">
+                                        <Border Classes="psGroup">
+                                            <StackPanel Spacing="6">
+                                                <TextBlock Text="ВІДТІНКИ СІРОГО" Classes="psGroupTitle" />
+                                                <Button Classes="psBtn" Content="Перетворити (ITU-R BT.601)"
+                                                        HorizontalAlignment="Stretch"
+                                                        Command="{Binding ApplyGrayscaleCommand}" />
+                                            </StackPanel>
+                                        </Border>
+
+                                        <Border Classes="psGroup">
+                                            <StackPanel Spacing="6">
+                                                <TextBlock Text="ЛІНІЙНА КОРЕКЦІЯ КОНТРАСТУ" Classes="psGroupTitle" />
+
+                                                <Grid ColumnDefinitions="*, Auto">
+                                                    <TextBlock Text="Нижнє відсікання (%)" Classes="psMuted" VerticalAlignment="Center" />
+                                                    <TextBlock Grid.Column="1" Text="{Binding ContrastLowClip, StringFormat='{}{0:F1}%'}" Classes="psMono" />
+                                                </Grid>
+                                                <Slider Minimum="0" Maximum="15" Value="{Binding ContrastLowClip}" TickFrequency="0.5" IsSnapToTickEnabled="True" />
+
+                                                <Grid ColumnDefinitions="*, Auto">
+                                                    <TextBlock Text="Верхнє відсікання (%)" Classes="psMuted" VerticalAlignment="Center" />
+                                                    <TextBlock Grid.Column="1" Text="{Binding ContrastHighClip, StringFormat='{}{0:F1}%'}" Classes="psMono" />
+                                                </Grid>
+                                                <Slider Minimum="0" Maximum="15" Value="{Binding ContrastHighClip}" TickFrequency="0.5" IsSnapToTickEnabled="True" />
+
+                                                <Button Classes="psBtn" Content="Застосувати контраст"
+                                                        HorizontalAlignment="Stretch" Margin="0,2,0,0"
+                                                        Command="{Binding ApplyLinearContrastCommand}" />
+                                            </StackPanel>
+                                        </Border>
+
+                                        <Border Classes="psGroup">
+                                            <StackPanel Spacing="6">
+                                                <TextBlock Text="ЕКВАЛІЗАЦІЯ ГІСТОГРАМИ" Classes="psGroupTitle" />
+                                                <Button Classes="psBtn" Content="Еквалізувати (YCbCr)"
+                                                        HorizontalAlignment="Stretch"
+                                                        Command="{Binding ApplyHistogramEqualizationCommand}" />
+                                            </StackPanel>
+                                        </Border>
+                                    </StackPanel>
+
+                                    <!-- 2. Згладжування (кожен фільтр у чіткій окремій картці) -->
+                                    <StackPanel IsVisible="{Binding IsToolBlur}" Spacing="8">
+                                        <Grid ColumnDefinitions="Auto, *" ColumnSpacing="8" Margin="2,0,2,2">
+                                            <TextBlock Text="Краї:" Classes="psMuted" VerticalAlignment="Center" />
+                                            <ComboBox Grid.Column="1" SelectedIndex="{Binding SelectedBorderModeIndex}" HorizontalAlignment="Stretch">
+                                                <ComboBoxItem Content="Дзеркальні краї (Reflect)" />
+                                                <ComboBoxItem Content="Повторення краю (Clamp)" />
+                                                <ComboBoxItem Content="Доповнення нулями (Zero)" />
+                                            </ComboBox>
+                                        </Grid>
+
+                                        <!-- Блок 1: Усереднення (Box) -->
+                                        <Border Classes="psGroup">
+                                            <StackPanel Spacing="6">
+                                                <TextBlock Text="УСЕРЕДНЕННЯ (BOX)" Classes="psGroupTitle" />
+                                                <Grid ColumnDefinitions="*, Auto" ColumnSpacing="8">
+                                                    <ComboBox SelectedIndex="{Binding BoxBlurSizeIndex}" HorizontalAlignment="Stretch">
+                                                        <ComboBoxItem Content="Ядро 3×3" />
+                                                        <ComboBoxItem Content="Ядро 5×5" />
+                                                        <ComboBoxItem Content="Ядро 7×7" />
+                                                        <ComboBoxItem Content="Ядро 9×9" />
+                                                    </ComboBox>
+                                                    <Button Grid.Column="1" Classes="psBtn" Width="92" Content="Застосувати" Command="{Binding ApplyBoxBlurCommand}" />
+                                                </Grid>
+                                            </StackPanel>
+                                        </Border>
+
+                                        <!-- Блок 2: Гаусове розмиття -->
+                                        <Border Classes="psGroup">
+                                            <StackPanel Spacing="6">
+                                                <TextBlock Text="ГАУСОВЕ РОЗМИТТЯ" Classes="psGroupTitle" />
+                                                <Grid ColumnDefinitions="*, Auto">
+                                                    <TextBlock Text="Сигма (σ)" Classes="psMuted" VerticalAlignment="Center" />
+                                                    <TextBox Grid.Column="1" Classes="psNumInput" Text="{Binding GaussianSigma, StringFormat='{}{0:0.##}'}" />
+                                                </Grid>
+                                                <Slider Minimum="0.5" Maximum="5.0" Value="{Binding GaussianSigma}" TickFrequency="0.1" IsSnapToTickEnabled="True" />
+                                                <Grid ColumnDefinitions="*, Auto" ColumnSpacing="8">
+                                                    <ComboBox SelectedIndex="{Binding GaussianSizeIndex}" HorizontalAlignment="Stretch">
+                                                        <ComboBoxItem Content="Ядро 3×3" />
+                                                        <ComboBoxItem Content="Ядро 5×5" />
+                                                        <ComboBoxItem Content="Ядро 7×7" />
+                                                        <ComboBoxItem Content="Ядро 9×9" />
+                                                    </ComboBox>
+                                                    <Button Grid.Column="1" Classes="psBtn" Width="92" Content="Застосувати" Command="{Binding ApplyGaussianBlurCommand}" />
+                                                </Grid>
+                                            </StackPanel>
+                                        </Border>
+
+                                        <!-- Блок 3: Медіанний фільтр -->
+                                        <Border Classes="psGroup">
+                                            <StackPanel Spacing="6">
+                                                <TextBlock Text="МЕДІАННИЙ ФІЛЬТР" Classes="psGroupTitle" />
+                                                <Grid ColumnDefinitions="*, Auto" ColumnSpacing="8">
+                                                    <ComboBox SelectedIndex="{Binding MedianSizeIndex}" HorizontalAlignment="Stretch">
+                                                        <ComboBoxItem Content="Вікно 3×3" />
+                                                        <ComboBoxItem Content="Вікно 5×5" />
+                                                        <ComboBoxItem Content="Вікно 7×7" />
+                                                    </ComboBox>
+                                                    <Button Grid.Column="1" Classes="psBtn" Width="92" Content="Застосувати" Command="{Binding ApplyMedianFilterCommand}" />
+                                                </Grid>
+                                            </StackPanel>
+                                        </Border>
+                                    </StackPanel>
+
+                                    <!-- 3. Межі та різкість -->
+                                    <StackPanel IsVisible="{Binding IsToolEdges}" Spacing="8">
+                                        <Grid ColumnDefinitions="Auto, *" ColumnSpacing="8" Margin="2,0,2,2">
+                                            <TextBlock Text="Краї:" Classes="psMuted" VerticalAlignment="Center" />
+                                            <ComboBox Grid.Column="1" SelectedIndex="{Binding SelectedBorderModeIndex}" HorizontalAlignment="Stretch">
+                                                <ComboBoxItem Content="Дзеркальні краї (Reflect)" />
+                                                <ComboBoxItem Content="Повторення краю (Clamp)" />
+                                                <ComboBoxItem Content="Доповнення нулями (Zero)" />
+                                            </ComboBox>
+                                        </Grid>
+
+                                        <Border Classes="psGroup">
+                                            <StackPanel Spacing="6">
+                                                <TextBlock Text="ГРАДІЄНТНІ ТА ДИФЕРЕНЦІАЛЬНІ ОПЕРАТОРИ" Classes="psGroupTitle" />
+                                                <UniformGrid Columns="2">
+                                                    <Button Classes="psBtn" Content="Собель (Gx,Gy)" Margin="0,0,3,5"
+                                                            HorizontalAlignment="Stretch" Command="{Binding ApplySobelCommand}" />
+                                                    <Button Classes="psBtn" Content="Прюітт (Gx,Gy)" Margin="3,0,0,5"
+                                                            HorizontalAlignment="Stretch" Command="{Binding ApplyPrewittCommand}" />
+                                                    <Button Classes="psBtn" Content="Лаплас" Margin="0,0,3,0"
+                                                            HorizontalAlignment="Stretch" Command="{Binding ApplyLaplacianCommand}" />
+                                                    <Button Classes="psBtn" Content="Різкість 3×3" Margin="3,0,0,0"
+                                                            HorizontalAlignment="Stretch" Command="{Binding ApplySharpenCommand}" />
+                                                </UniformGrid>
+                                                <CheckBox Content="Лаплас: 8-зв'язне ядро" IsChecked="{Binding LaplacianUse8Neighbors}" FontSize="11" />
+                                            </StackPanel>
+                                        </Border>
+
+                                        <Border Classes="psGroup">
+                                            <StackPanel Spacing="6">
+                                                <TextBlock Text="НЕРІЗКЕ МАСКУВАННЯ (UNSHARP MASK)" Classes="psGroupTitle" />
+
+                                                <Grid ColumnDefinitions="*, Auto">
+                                                    <TextBlock Text="Сила (α)" Classes="psMuted" VerticalAlignment="Center" />
+                                                    <TextBox Grid.Column="1" Classes="psNumInput" Text="{Binding UnsharpAmount, StringFormat='{}{0:0.##}'}" />
+                                                </Grid>
+                                                <Slider Minimum="0.5" Maximum="3.5" Value="{Binding UnsharpAmount}" TickFrequency="0.1" IsSnapToTickEnabled="True" />
+
+                                                <Grid ColumnDefinitions="*, Auto">
+                                                    <TextBlock Text="Радіус розмиття (σ)" Classes="psMuted" VerticalAlignment="Center" />
+                                                    <TextBox Grid.Column="1" Classes="psNumInput" Text="{Binding UnsharpSigma, StringFormat='{}{0:0.##}'}" />
+                                                </Grid>
+                                                <Slider Minimum="0.5" Maximum="4.0" Value="{Binding UnsharpSigma}" TickFrequency="0.1" IsSnapToTickEnabled="True" />
+
+                                                <Button Classes="psBtn" Content="Застосувати маскування"
+                                                        HorizontalAlignment="Stretch" Margin="0,2,0,0"
+                                                        Command="{Binding ApplyUnsharpMaskCommand}" />
+                                            </StackPanel>
+                                        </Border>
+                                    </StackPanel>
+
+                                    <!-- 4. Кастомне ядро -->
+                                    <StackPanel IsVisible="{Binding IsToolCustomKernel}" Spacing="8">
+                                        <Border Classes="psGroup">
+                                            <StackPanel Spacing="6">
+                                                <Grid ColumnDefinitions="*, Auto">
+                                                    <TextBlock Text="ПРЕСЕТИ ТА РОЗМІР" Classes="psGroupTitle" VerticalAlignment="Center" Margin="0" />
+                                                    <CheckBox Grid.Column="1" Content="5×5" IsChecked="{Binding IsCustomKernel5x5}" FontSize="11" />
+                                                </Grid>
+
+                                                <WrapPanel Orientation="Horizontal">
+                                                    <Button Classes="psChip" Content="Різкість" Margin="0,0,3,3" Command="{Binding LoadCustomKernelPresetCommand}" CommandParameter="Sharpen" />
+                                                    <Button Classes="psChip" Content="Рельєф" Margin="0,0,3,3" Command="{Binding LoadCustomKernelPresetCommand}" CommandParameter="Emboss" />
+                                                    <Button Classes="psChip" Content="Контур" Margin="0,0,3,3" Command="{Binding LoadCustomKernelPresetCommand}" CommandParameter="Outline" />
+                                                    <Button Classes="psChip" Content="Розмиття" Margin="0,0,3,3" Command="{Binding LoadCustomKernelPresetCommand}" CommandParameter="Blur" />
+                                                    <Button Classes="psChip" Content="Одиничне" Margin="0,0,0,3" Command="{Binding LoadCustomKernelPresetCommand}" CommandParameter="Identity" />
+                                                </WrapPanel>
+                                            </StackPanel>
+                                        </Border>
+
+                                        <Border Classes="psGroup">
+                                            <StackPanel Spacing="7">
+                                                <TextBlock Text="МАТРИЦЯ ЗГОРТКИ" Classes="psGroupTitle" />
+
+                                                <ItemsControl ItemsSource="{Binding CustomKernelCells}">
+                                                    <ItemsControl.ItemsPanel>
+                                                        <ItemsPanelTemplate>
+                                                            <UniformGrid Columns="{Binding CustomKernelColumns}" />
+                                                        </ItemsPanelTemplate>
+                                                    </ItemsControl.ItemsPanel>
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate x:DataType="vm:KernelCellViewModel">
+                                                            <TextBox Text="{Binding ValueText}" Margin="1.5" Padding="2,3" FontSize="11"
+                                                                     HorizontalContentAlignment="Center" MinWidth="28" />
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+
+                                                <Grid ColumnDefinitions="*, *" ColumnSpacing="6">
+                                                    <StackPanel Spacing="2">
+                                                        <TextBlock Text="Дільник" Classes="psSmall" />
+                                                        <TextBox Text="{Binding CustomKernelDivisor}" />
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="1" Spacing="2">
+                                                        <TextBlock Text="Зміщення" Classes="psSmall" />
+                                                        <TextBox Text="{Binding CustomKernelOffset}" />
+                                                    </StackPanel>
+                                                </Grid>
+
+                                                <Button Classes="psBtn" Content="Застосувати матрицю"
+                                                        HorizontalAlignment="Stretch" Command="{Binding ApplyCustomKernelCommand}" />
+                                            </StackPanel>
+                                        </Border>
+                                    </StackPanel>
+
+                                    <!-- 5. Частотна фільтрація 2D FFT -->
+                                    <StackPanel IsVisible="{Binding IsToolFft}" Spacing="8">
+                                        <Border Classes="psGroup">
+                                            <StackPanel Spacing="6">
+                                                <TextBlock Text="ПЕРЕДАТНА ФУНКЦІЯ H(u,v)" Classes="psGroupTitle" />
+                                                <ComboBox SelectedIndex="{Binding SelectedFftKindIndex}" HorizontalAlignment="Stretch">
+                                                    <ComboBoxItem Content="Ідеальний фільтр (Ideal)" />
+                                                    <ComboBoxItem Content="Гаусів фільтр (Gaussian)" />
+                                                    <ComboBoxItem Content="Фільтр Баттерворта (Butterworth)" />
+                                                </ComboBox>
+                                                <ComboBox SelectedIndex="{Binding SelectedFftPassIndex}" HorizontalAlignment="Stretch">
+                                                    <ComboBoxItem Content="Низькочастотний (НЧФ)" />
+                                                    <ComboBoxItem Content="Високочастотний (ВЧФ)" />
+                                                </ComboBox>
+                                            </StackPanel>
+                                        </Border>
+
+                                        <Border Classes="psGroup">
+                                            <StackPanel Spacing="6">
+                                                <TextBlock Text="ПАРАМЕТРИ ЧАСТОТНОГО ЗРІЗУ" Classes="psGroupTitle" />
+
+                                                <Grid ColumnDefinitions="*, Auto">
+                                                    <TextBlock Text="Радіус зрізу (D₀)" Classes="psMuted" VerticalAlignment="Center" />
+                                                    <TextBox Grid.Column="1" Classes="psNumInput" Text="{Binding FftCutoffRadius, StringFormat='{}{0:0}'}" />
+                                                </Grid>
+                                                <Slider Minimum="5" Maximum="220" Value="{Binding FftCutoffRadius}" TickFrequency="1" IsSnapToTickEnabled="True" />
+
+                                                <Grid ColumnDefinitions="*, Auto">
+                                                    <TextBlock Text="Порядок Баттерворта (n)" Classes="psMuted" VerticalAlignment="Center" />
+                                                    <TextBlock Grid.Column="1" Text="{Binding FftButterworthOrder, StringFormat='n = {0}'}" Classes="psMono" />
+                                                </Grid>
+                                                <Slider Minimum="1" Maximum="6" Value="{Binding FftButterworthOrder}" TickFrequency="1" IsSnapToTickEnabled="True" />
+
+                                                <CheckBox Content="Обробляти всі 3 канали RGB" IsChecked="{Binding FftProcessColor}" FontSize="11" />
+
+                                                <Button Classes="psBtn" Content="Застосувати 2D FFT → IFFT"
+                                                        HorizontalAlignment="Stretch" Margin="0,2,0,0"
+                                                        Command="{Binding ApplyFftFilterCommand}" />
+                                            </StackPanel>
+                                        </Border>
+                                    </StackPanel>
+
+                                    <!-- 6. Сегментація -->
+                                    <StackPanel IsVisible="{Binding IsToolSegmentation}" Spacing="8">
+                                        <Border Classes="psGroup">
+                                            <StackPanel Spacing="6">
+                                                <TextBlock Text="ГЛОБАЛЬНА БІНАРИЗАЦІЯ (МЕТОД ОЦУ)" Classes="psGroupTitle" />
+                                                <Button Classes="psBtn" Content="Виконати бінаризацію Оцу"
+                                                        HorizontalAlignment="Stretch" Command="{Binding ApplyOtsuCommand}" />
+                                                <Border Classes="psRecessed">
+                                                    <TextBlock Text="{Binding OtsuResultText}" Classes="psMono" FontSize="10.5" TextWrapping="Wrap" />
+                                                </Border>
+                                            </StackPanel>
+                                        </Border>
+
+                                        <Border Classes="psGroup">
+                                            <StackPanel Spacing="6">
+                                                <TextBlock Text="АДАПТИВНА БІНАРИЗАЦІЯ" Classes="psGroupTitle" />
+
+                                                <Grid ColumnDefinitions="*, Auto">
+                                                    <TextBlock Text="Адаптивне вікно (px)" Classes="psMuted" VerticalAlignment="Center" />
+                                                    <TextBlock Grid.Column="1" Text="{Binding AdaptiveBlockSize}" Classes="psMono" />
+                                                </Grid>
+                                                <Slider Minimum="5" Maximum="61" Value="{Binding AdaptiveBlockSize}" TickFrequency="2" IsSnapToTickEnabled="True" />
+
+                                                <Grid ColumnDefinitions="*, Auto">
+                                                    <TextBlock Text="Зміщення порогу (C)" Classes="psMuted" VerticalAlignment="Center" />
+                                                    <TextBlock Grid.Column="1" Text="{Binding AdaptiveOffsetC, StringFormat='{}{0:F1}'}" Classes="psMono" />
+                                                </Grid>
+                                                <Slider Minimum="-20" Maximum="30" Value="{Binding AdaptiveOffsetC}" TickFrequency="1" IsSnapToTickEnabled="True" />
+
+                                                <Button Classes="psBtn" Content="Застосувати адаптивну"
+                                                        HorizontalAlignment="Stretch" Margin="0,2,0,0"
+                                                        Command="{Binding ApplyAdaptiveThresholdCommand}" />
+                                            </StackPanel>
+                                        </Border>
+                                    </StackPanel>
+
+                                    <!-- 7. Харріс -->
+                                    <StackPanel IsVisible="{Binding IsToolHarris}" Spacing="8">
+                                        <Border Classes="psGroup">
+                                            <StackPanel Spacing="6">
+                                                <TextBlock Text="ДЕТЕКТОР КУТІВ ХАРРІСА" Classes="psGroupTitle" />
+
+                                                <Grid ColumnDefinitions="*, Auto">
+                                                    <TextBlock Text="Чутливість (k)" Classes="psMuted" VerticalAlignment="Center" />
+                                                    <TextBox Grid.Column="1" Classes="psNumInput" Text="{Binding HarrisK, StringFormat='{}{0:0.###}'}" />
+                                                </Grid>
+                                                <Slider Minimum="0.02" Maximum="0.10" Value="{Binding HarrisK}" TickFrequency="0.005" IsSnapToTickEnabled="True" />
+
+                                                <Grid ColumnDefinitions="*, Auto">
+                                                    <TextBlock Text="Поріг (% від R_max)" Classes="psMuted" VerticalAlignment="Center" />
+                                                    <TextBox Grid.Column="1" Classes="psNumInput" Text="{Binding HarrisThresholdPercent, StringFormat='{}{0:0.##}'}" />
+                                                </Grid>
+                                                <Slider Minimum="0.1" Maximum="15.0" Value="{Binding HarrisThresholdPercent}" TickFrequency="0.1" IsSnapToTickEnabled="True" />
+
+                                                <Grid ColumnDefinitions="*, Auto">
+                                                    <TextBlock Text="Радіус NMS (px)" Classes="psMuted" VerticalAlignment="Center" />
+                                                    <TextBlock Grid.Column="1" Text="{Binding HarrisNmsRadius}" Classes="psMono" />
+                                                </Grid>
+                                                <Slider Minimum="2" Maximum="15" Value="{Binding HarrisNmsRadius}" TickFrequency="1" IsSnapToTickEnabled="True" />
+
+                                                <Button Classes="psBtn" Content="Виявити кути Харріса"
+                                                        HorizontalAlignment="Stretch" Margin="0,2,0,0"
+                                                        Command="{Binding ApplyHarrisCommand}" />
+
+                                                <Border Classes="psRecessed">
+                                                    <TextBlock Text="{Binding HarrisResultText}" Classes="psMono" FontSize="10.5" TextWrapping="Wrap" />
+                                                </Border>
+                                            </StackPanel>
+                                        </Border>
+                                    </StackPanel>
+
+                                </StackPanel>
+                            </ScrollViewer>
+                        </TabItem>
+
+                        <!-- Властивості -->
+                        <TabItem Header="Властивості">
+                            <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="12,10,12,14">
+                                <StackPanel Spacing="8">
+                                    <TextBlock Text="Документ" Classes="psHeader" />
+                                    <Grid ColumnDefinitions="Auto, *, Auto, *" ColumnSpacing="6">
+                                        <TextBlock Text="W" Classes="psMuted" VerticalAlignment="Center" />
+                                        <Border Grid.Column="1" Classes="psRecessed">
+                                            <TextBlock Text="{Binding ImageWidth, StringFormat='{}{0} px'}" Classes="psMono" />
+                                        </Border>
+                                        <TextBlock Grid.Column="2" Text="H" Classes="psMuted" VerticalAlignment="Center" />
+                                        <Border Grid.Column="3" Classes="psRecessed">
+                                            <TextBlock Text="{Binding ImageHeight, StringFormat='{}{0} px'}" Classes="psMono" />
+                                        </Border>
+                                    </Grid>
+
+                                    <Border Height="1" Background="#262626" Margin="0,4" />
+
+                                    <TextBlock Text="Статистичні характеристики" Classes="psHeader" />
+
+                                    <UniformGrid Columns="2">
+                                        <Border Classes="psRecessed" Margin="0,0,3,5">
+                                            <StackPanel>
+                                                <TextBlock Text="Середня (μ)" Classes="psSmall" />
+                                                <TextBlock Text="{Binding MeanText}" Classes="psMono" FontSize="12" FontWeight="SemiBold" />
+                                            </StackPanel>
+                                        </Border>
+                                        <Border Classes="psRecessed" Margin="3,0,0,5">
+                                            <StackPanel>
+                                                <TextBlock Text="СКВ (σ)" Classes="psSmall" />
+                                                <TextBlock Text="{Binding StdDevText}" Classes="psMono" FontSize="12" FontWeight="SemiBold" />
+                                            </StackPanel>
+                                        </Border>
+                                        <Border Classes="psRecessed" Margin="0,0,3,5">
+                                            <StackPanel>
+                                                <TextBlock Text="Дисперсія (σ²)" Classes="psSmall" />
+                                                <TextBlock Text="{Binding VarianceText}" Classes="psMono" FontSize="12" FontWeight="SemiBold" />
+                                            </StackPanel>
+                                        </Border>
+                                        <Border Classes="psRecessed" Margin="3,0,0,5">
+                                            <StackPanel>
+                                                <TextBlock Text="Ентропія (H)" Classes="psSmall" />
+                                                <TextBlock Text="{Binding EntropyText}" Classes="psMono" FontSize="12" FontWeight="SemiBold" />
+                                            </StackPanel>
+                                        </Border>
+                                        <Border Classes="psRecessed" Margin="0,0,3,5">
+                                            <StackPanel>
+                                                <TextBlock Text="Мін .. Макс" Classes="psSmall" />
+                                                <TextBlock Text="{Binding MinMaxText}" Classes="psMono" FontSize="12" FontWeight="SemiBold" />
+                                            </StackPanel>
+                                        </Border>
+                                        <Border Classes="psRecessed" Margin="3,0,0,5">
+                                            <StackPanel>
+                                                <TextBlock Text="Медіана" Classes="psSmall" />
+                                                <TextBlock Text="{Binding MedianText}" Classes="psMono" FontSize="12" FontWeight="SemiBold" />
+                                            </StackPanel>
+                                        </Border>
+                                    </UniformGrid>
+
+                                    <Border Classes="psRecessed">
+                                        <StackPanel Spacing="2">
+                                            <TextBlock Text="Середні по каналах" Classes="psSmall" />
+                                            <TextBlock Text="{Binding RgbMeansText}" Classes="psMono" FontSize="11.5" />
+                                        </StackPanel>
+                                    </Border>
+
+                                    <Border Classes="psRecessed">
+                                        <StackPanel Spacing="2">
+                                            <TextBlock Text="Останній алгоритм" Classes="psSmall" />
+                                            <TextBlock Text="{Binding AlgorithmDetailText}" FontSize="11" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                    </Border>
+                                </StackPanel>
+                            </ScrollViewer>
+                        </TabItem>
+
+                    </TabControl>
+                </Border>
+
+                <GridSplitter Grid.Row="3" Background="#1C1C1C" ResizeDirection="Rows" />
+
+                <!-- ===== НИЖНЯ СЕКЦІЯ: ІСТОРІЯ | КАНАЛИ (БЕЗ ДУБЛЮЮЧОГО ФУТЕРА КНОПОК) ===== -->
+                <Border Grid.Row="4" Background="#363636" BorderBrush="#1C1C1C" BorderThickness="1,0,0,0" ClipToBounds="True">
+                    <TabControl Classes="psDock" SelectedIndex="{Binding BottomRightTabIndex}">
+
+                        <TabItem Header="Історія">
+                            <Grid>
+                                <TextBlock Text="Операції ще не застосовувалися"
+                                           Foreground="#666666"
+                                           FontSize="11.5"
+                                           HorizontalAlignment="Center"
+                                           VerticalAlignment="Center"
+                                           IsVisible="{Binding IsHistoryEmpty}" />
+
+                                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                    <ItemsControl ItemsSource="{Binding LayerHistory}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:LayerHistoryItemViewModel">
+                                                <Button Classes="psLayerRow"
+                                                        Classes.active="{Binding IsActive}"
+                                                        Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).SelectHistoryLayerCommand}"
+                                                        CommandParameter="{Binding}">
+                                                    <Grid ColumnDefinitions="42, *, Auto" ColumnSpacing="8">
+                                                        <Border Width="40" Height="28" Background="#1D1D1D"
+                                                                BorderBrush="#5A5A5A" BorderThickness="1">
+                                                            <Image Source="{Binding Thumbnail}" Stretch="Uniform" />
+                                                        </Border>
+
+                                                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                                            <TextBlock Text="{Binding Title}" FontSize="11.5" Foreground="#EAEAEA" TextTrimming="CharacterEllipsis" />
+                                                            <TextBlock Text="{Binding Subtitle}" Classes="psSmall" TextTrimming="CharacterEllipsis" />
+                                                        </StackPanel>
+
+                                                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                                                            <Border Background="#2A2A2A" BorderBrush="#585858" BorderThickness="1"
+                                                                    CornerRadius="3" Padding="5,1" IsVisible="{Binding IsBase}"
+                                                                    ToolTip.Tip="Базовий стан для наступного фільтра">
+                                                                <TextBlock Text="БАЗА" FontSize="9" FontWeight="SemiBold" Foreground="#D4D4D4" />
+                                                            </Border>
+                                                            <PathIcon Width="11" Height="11" Foreground="#8E8E8E"
+                                                                      IsVisible="{Binding IsLocked}" VerticalAlignment="Center"
+                                                                      Data="M12,17A2,2 0 0,0 14,15C14,13.89 13.1,13 12,13A2,2 0 0,0 10,15A2,2 0 0,0 12,17M18,8A2,2 0 0,1 20,10V20A2,2 0 0,1 18,22H6A2,2 0 0,1 4,20V10C4,8.89 4.9,8 6,8H7V6A5,5 0 0,1 12,1A5,5 0 0,1 17,6V8H18M12,3A3,3 0 0,0 9,6V8H15V6A3,3 0 0,0 12,3Z" />
+                                                        </StackPanel>
+                                                    </Grid>
+                                                </Button>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </ScrollViewer>
+                            </Grid>
+                        </TabItem>
+
+                        <TabItem Header="Канали">
+                            <ScrollViewer Classes="contextGroup" IsEnabled="{Binding HasImage}" VerticalScrollBarVisibility="Auto">
+                                <ItemsControl ItemsSource="{Binding Channels}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:ChannelItemViewModel">
+                                            <Button Classes="psLayerRow"
+                                                    Classes.active="{Binding IsSelected}"
+                                                    Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).SelectChannelCommand}"
+                                                    CommandParameter="{Binding}">
+                                                <Grid ColumnDefinitions="36, *, Auto" ColumnSpacing="8">
+                                                    <Border Width="34" Height="24" Background="#1D1D1D"
+                                                            BorderBrush="#5A5A5A" BorderThickness="1">
+                                                        <Image Source="{Binding Thumbnail}" Stretch="Uniform" />
+                                                    </Border>
+
+                                                    <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="11.5" Foreground="#E4E4E4" VerticalAlignment="Center" />
+                                                    <TextBlock Grid.Column="2" Text="{Binding ShortcutHint}" Classes="psMono" FontSize="10" Foreground="#9A9A9A" VerticalAlignment="Center" />
+                                                </Grid>
+                                            </Button>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                        </TabItem>
+
+                    </TabControl>
+                </Border>
+
+            </Grid>
+        </Grid>
     </Grid>
-    
 </Window>
